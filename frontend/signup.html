@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Signup with Password Validation</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://kit.fontawesome.com/a076d05399.js" crossorigin="anonymous"></script>
+</head>
+<body class="bg-gray-100 flex items-center justify-center min-h-screen">
+
+  <div class="bg-white p-8 rounded shadow-md w-full max-w-md">
+    <h2 class="text-2xl font-bold mb-6 text-center text-green-700">Sign Up</h2>
+
+    <form id="signupForm" class="space-y-4">
+      <input type="text" id="username" placeholder="Username" required class="w-full px-4 py-2 border rounded">
+      <input type="email" id="email" placeholder="Email" required class="w-full px-4 py-2 border rounded">
+      <input type="password" id="password" placeholder="Password" required class="w-full px-4 py-2 border rounded">
+
+      <!-- Password rules -->
+      <div id="rules" class="text-sm p-4 rounded bg-gray-100 hidden">
+        <p id="rule-lower" class="flex items-center text-red-500"><i class="fas fa-times mr-2"></i>At least one lowercase letter</p>
+        <p id="rule-upper" class="flex items-center text-red-500"><i class="fas fa-times mr-2"></i>At least one uppercase letter</p>
+        <p id="rule-number" class="flex items-center text-red-500"><i class="fas fa-times mr-2"></i>At least one number</p>
+        <p id="rule-special" class="flex items-center text-red-500"><i class="fas fa-times mr-2"></i>At least one special character</p>
+        <p id="rule-length" class="flex items-center text-red-500"><i class="fas fa-times mr-2"></i>Minimum 8 characters</p>
+      </div>
+
+      <button type="submit" class="bg-green-600 text-white w-full py-2 rounded hover:bg-green-700">Sign Up</button>
+    </form>
+
+    <!-- ✅ Login page link -->
+    <p class="mt-4 text-sm text-center text-gray-600">
+      Already have an account?
+      <a href="login.html" class="text-green-600 hover:underline font-medium">Login here</a>
+    </p>
+
+    <p id="message" class="mt-4 text-center font-medium text-red-500"></p>
+  </div>
+
+  <script>
+    // ✅ Check if token is valid on page load
+    async function validateToken() {
+      const token = localStorage.getItem('token');
+      if (!token) return;
+
+      try {
+        const res = await fetch('http://localhost:5000/api/auth/validate', {
+          method: 'GET',
+          headers: {
+            'Authorization': 'Bearer ' + token
+          }
+        });
+
+        const data = await res.json();
+        if (res.ok && data.valid) {
+          window.location.href = 'dashboard.html';
+        }
+      } catch (err) {
+        console.warn('Token check failed:', err.message);
+      }
+    }
+
+    validateToken();
+
+    const passwordInput = document.getElementById('password');
+    const rulesBox = document.getElementById('rules');
+    const ruleLower = document.getElementById('rule-lower');
+    const ruleUpper = document.getElementById('rule-upper');
+    const ruleNumber = document.getElementById('rule-number');
+    const ruleSpecial = document.getElementById('rule-special');
+    const ruleLength = document.getElementById('rule-length');
+    const message = document.getElementById('message');
+
+    const regex = {
+      lower: /[a-z]/,
+      upper: /[A-Z]/,
+      number: /[0-9]/,
+      special: /[\W_]/,
+      length: /.{8,}/
+    };
+
+    const updateRule = (condition, element) => {
+      const icon = element.querySelector('i');
+      if (condition) {
+        element.classList.remove('text-red-500');
+        element.classList.add('text-green-500');
+        icon.classList.remove('fa-times');
+        icon.classList.add('fa-check');
+      } else {
+        element.classList.add('text-red-500');
+        element.classList.remove('text-green-500');
+        icon.classList.add('fa-times');
+        icon.classList.remove('fa-check');
+      }
+    };
+
+    passwordInput.addEventListener('focus', () => {
+      rulesBox.classList.remove('hidden');
+    });
+
+    passwordInput.addEventListener('blur', () => {
+      if (!passwordInput.value) {
+        rulesBox.classList.add('hidden');
+      }
+    });
+
+    passwordInput.addEventListener('input', () => {
+      const val = passwordInput.value;
+      updateRule(regex.lower.test(val), ruleLower);
+      updateRule(regex.upper.test(val), ruleUpper);
+      updateRule(regex.number.test(val), ruleNumber);
+      updateRule(regex.special.test(val), ruleSpecial);
+      updateRule(regex.length.test(val), ruleLength);
+    });
+
+    document.getElementById('signupForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+
+      const username = document.getElementById('username').value.trim();
+      const email = document.getElementById('email').value.trim();
+      const password = passwordInput.value;
+
+      if (!regex.lower.test(password) || !regex.upper.test(password) || !regex.number.test(password) || !regex.special.test(password) || !regex.length.test(password)) {
+        message.textContent = "Please meet all password requirements.";
+        return;
+      }
+
+      try {
+        const res = await fetch('http://localhost:5000/api/auth/signup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, email, password })
+        });
+
+        const data = await res.json();
+
+        if (res.ok) {
+          const loginRes = await fetch('http://localhost:5000/api/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, password })
+          });
+
+          const loginData = await loginRes.json();
+
+          if (loginRes.ok) {
+            localStorage.setItem('token', loginData.token);
+            message.classList.remove('text-red-500');
+            message.classList.add('text-green-500');
+            message.textContent = "Signup successful! Redirecting...";
+            setTimeout(() => {
+              window.location.href = 'home.html';
+            }, 1000);
+          } else {
+            message.textContent = loginData.message;
+          }
+        } else {
+          message.textContent = data.message || "Signup failed.";
+        }
+
+      } catch (err) {
+        message.textContent = "Error: " + err.message;
+      }
+    });
+  </script>
+</body>
+</html>
